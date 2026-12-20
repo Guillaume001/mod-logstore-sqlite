@@ -1,7 +1,7 @@
 {
   "name": "logstore-sqlite",
   "types": ["module"],
-  "version": "1.4.1",
+  "version": "2.0.0rc1",
   "homepage": "http://github.com/shinken-monitoring/mod-logstore-sqlite",
   "author": "Jean Gabès",
   "description": "Sqlite backend for logstore",
@@ -22,7 +22,7 @@
     "sqlite"
   ],
   "dependencies": {
-    "shinken": ">=1.4"
+    "shinken": ">=3.0.0"
   },
   "license": "AGPL"
 }
