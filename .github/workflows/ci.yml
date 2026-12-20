@@ -48,7 +48,7 @@ permissions:
 env:
   SHINKEN_CORE_REPOSITORY: Guillaume001/shinken
   SHINKEN_CORE_REF: python3
-  LIVESTATUS_REPOSITORY: shinken-monitoring/mod-livestatus
+  LIVESTATUS_REPOSITORY: Guillaume001/mod-livestatus
   LIVESTATUS_REF: python3
 
 jobs:
