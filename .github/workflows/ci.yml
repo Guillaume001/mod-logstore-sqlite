@@ -1,0 +1,99 @@
+# mod-logstore-sqlite CI — GitHub Actions.
+#
+# Runs the Python 3 test suite of the module (27 tests, unittest, no
+# third-party test dependency) on Python 3.12, 3.13 and 3.14, aligned
+# with the Shinken 3.0 core which targets Python 3.12+.
+#
+# Test dependencies, all used as SOURCE checkouts (the module itself
+# is never installed):
+#   - the shinken core repository, checked out at the workspace root:
+#     the tests import shinken.* from the source tree (the test file
+#     puts the core root on sys.path) and the core runtime
+#     dependencies are installed from its pyproject.toml;
+#   - mod-livestatus, checked out in modules/mod-livestatus: the
+#     logstore module resolves it at import time through
+#     modulesctx.get_module('livestatus') and reuses its
+#     LiveStatusStack/Logline classes (see the docstring of
+#     test/test_logstore_sqlite.py for the import name aliasing).
+# This reproduces the modules/ layout the shinken daemons use.
+# Override SHINKEN_CORE_REPOSITORY / SHINKEN_CORE_REF and
+# LIVESTATUS_REPOSITORY / LIVESTATUS_REF to test against other forks
+# or branches.
+#
+# NOTE: the python3 branches of the core fork and of mod-livestatus
+# are not pushed yet, so this workflow stays red until they are
+# (same situation as the mod-livestatus workflow).
+#
+# The core runtime dependencies are installed with
+# `uv pip install -r pyproject.toml` from the core checkout: the core
+# pyproject.toml stays the single source of truth for the dependency
+# set (bottle is required: shinken.basemodule imports
+# shinken.http_daemon). Only the dependencies are installed, not the
+# shinken package itself.
+#
+# Python is installed with uv, pinned and sha256-verified by the core
+# repository's ci/install-uv.sh (same mechanism as the core CI).
+# actions are pinned by SHA, like the core workflows.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SHINKEN_CORE_REPOSITORY: Guillaume001/shinken
+  SHINKEN_CORE_REF: python3
+  LIVESTATUS_REPOSITORY: shinken-monitoring/mod-livestatus
+  LIVESTATUS_REF: python3
+
+jobs:
+  test:
+    name: test py${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - name: Checkout shinken core (test dependency)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.SHINKEN_CORE_REPOSITORY }}
+          ref: ${{ env.SHINKEN_CORE_REF }}
+
+      - name: Checkout mod-livestatus (test dependency)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.LIVESTATUS_REPOSITORY }}
+          ref: ${{ env.LIVESTATUS_REF }}
+          path: modules/mod-livestatus
+
+      - name: Checkout mod-logstore-sqlite (this repository)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: modules/mod-logstore-sqlite
+
+      - name: Install uv (pinned, sha256-verified, from the core repo)
+        run: |
+          INSTALL_DIR="$HOME/.local/bin" ci/install-uv.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install Python ${{ matrix.python-version }}
+        run: uv python install "${{ matrix.python-version }}"
+
+      - name: Create the test venv and install the core runtime dependencies
+        run: |
+          uv venv --python "${{ matrix.python-version }}" "$GITHUB_WORKSPACE/.venv"
+          # -r pyproject.toml installs the core [project] dependencies
+          # only (not the shinken package itself); the tests import
+          # shinken.* from the core source tree.
+          uv pip install --python "$GITHUB_WORKSPACE/.venv/bin/python" -r pyproject.toml
+
+      - name: Run the module test suite (27 tests)
+        working-directory: modules/mod-logstore-sqlite
+        run: |
+          "$GITHUB_WORKSPACE/.venv/bin/python" -m unittest test.test_logstore_sqlite -v
