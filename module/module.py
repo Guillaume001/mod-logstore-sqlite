@@ -35,7 +35,7 @@ import time
 import datetime
 import re
 
-from functools import partial
+from functools import partial, reduce
 
 from shinken.log import logger
 from shinken.modulesctx import modulesctx
@@ -46,15 +46,10 @@ LOGCLASS_INVALID = livestatus_broker.LOGCLASS_INVALID
 Logline = livestatus_broker.Logline
 
 
+import sqlite3
+# Python 3 always ships the modern sqlite3 module; the old pysqlite2/sqlite
+# fallback path is kept as a constant for the (now dead) compatibility branch.
 old_implementation = False
-try:
-    import sqlite3
-except ImportError:  # python 2.4 do not have it
-    try:
-        import pysqlite2.dbapi2 as sqlite3  # but need the pysqlite2 install from http://code.google.com/p/pysqlite/downloads/list
-    except ImportError:  # python 2.4 do not have it
-        import sqlite as sqlite3  # one last try
-        old_implementation = True
 
 from shinken.basemodule import BaseModule
 from shinken.objects.module import Module
@@ -258,10 +253,10 @@ class LiveStatusLogStoreSqlite(BaseModule):
             dbresults = tuple( self.select('SELECT MIN(time), MAX(time) FROM logs') )
             mintime = dbresults[0][0][0]
             maxtime = dbresults[0][0][1]
-        except sqlite3.Error, e:
+        except sqlite3.Error as e:
             logger.error("[Logstore SQLite] An error occurred: %s" % str(e.args[0]))
             raise
-        except IndexError, e:
+        except IndexError as e:
             mintime = int(time.time())
             maxtime = int(time.time())
 
@@ -383,7 +378,7 @@ class LiveStatusLogStoreSqlite(BaseModule):
             for m in re.finditer(r"\?", cmd):
                 cmd = re.sub('\\?', '%(' + str(matchcount) + ')s', cmd, 1)
                 matchcount += 1
-            values = dict(zip([str(x) for x in xrange(len(values))], values))
+            values = dict(zip([str(x) for x in range(len(values))], values))
 
         if row_factory is not None:
             orig_row_factory = getattr(self.dbconn, "row_factory", None)
@@ -421,7 +416,7 @@ class LiveStatusLogStoreSqlite(BaseModule):
                 for m in re.finditer(r"\?", cmd):
                     cmd = re.sub('\\?', '%(' + str(matchcount) + ')s', cmd, 1)
                     matchcount += 1
-                values = dict(zip([str(x) for x in xrange(len(values))], values))
+                values = dict(zip([str(x) for x in range(len(values))], values))
 
             if cmd.startswith("SELECT"):
                 if row_factory:
@@ -484,7 +479,7 @@ class LiveStatusLogStoreSqlite(BaseModule):
             return
         data = b.data
         line = data['log']
-        if re.match("^\[[0-9]*\] [A-Z][a-z]*.:", line):
+        if re.match(r"^\[[0-9]*\] [A-Z][a-z]*.:", line):
             # Match log which NOT have to be stored
             # print "Unexpected in manage_log_brok", line
             return
