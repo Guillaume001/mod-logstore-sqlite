@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
 # Copyright (C) 2009-2012:
@@ -47,9 +47,6 @@ Logline = livestatus_broker.Logline
 
 
 import sqlite3
-# Python 3 always ships the modern sqlite3 module; the old pysqlite2/sqlite
-# fallback path is kept as a constant for the (now dead) compatibility branch.
-old_implementation = False
 
 from shinken.basemodule import BaseModule
 from shinken.objects.module import Module
@@ -137,10 +134,6 @@ class LiveStatusLogStoreSqlite(BaseModule):
 
     def load(self, app):
         self.app = app
-
-    def init(self):
-        self.old_implementation = old_implementation
-
 
     def open(self):
         #logger.info("[Logstore SQLite] Open LiveStatusLogStoreSqlite ok : %s" % self.database_file)
@@ -286,14 +279,10 @@ class LiveStatusLogStoreSqlite(BaseModule):
         Item no.2 can be used as a handle for the ATTACH-statement of sqlite.
         If the list element describes the current day, item no.2 is "main".
         """
-        #print time.asctime(time.localtime(mintime))
-        #print time.asctime(time.localtime(maxtime))
         minday = datetime.datetime.fromtimestamp(mintime)
         maxday = datetime.datetime.fromtimestamp(maxtime)
         minday = datetime.datetime(minday.year, minday.month, minday.day, 0, 0, 0)
         maxday = datetime.datetime(maxday.year, maxday.month, maxday.day, 0, 0, 0)
-        #print time.asctime(time.localtime(time.mktime(minday.timetuple())))
-        #print time.asctime(time.localtime(time.mktime(maxday.timetuple())))
         result = []
         today = datetime.date.today()
         today = datetime.datetime(today.year, today.month, today.day, 0, 0, 0)
@@ -367,7 +356,7 @@ class LiveStatusLogStoreSqlite(BaseModule):
         NB: The generator yields many rows at a time.
         :type cmd: The full SELECT query.
         :type values: unknown or list or tuple
-        :type row_factory: __builtin__.NoneType or __builtin__.function
+        :type row_factory: None or callable
         :return: a generator which yields one per one the rows of the selected values.
         '''
         if values is None:
@@ -443,23 +432,13 @@ class LiveStatusLogStoreSqlite(BaseModule):
             raise LiveStatusLogStoreError(err)
 
     def execute_attach(self, cmd):
+        """Execute an ATTACH/DETACH statement on the shared cursor.
+
+        The old dedicated-autocommit-connection workaround for the legacy
+        pysqlite2 module is gone: python 3 sqlite3 handles ATTACH inside
+        a transaction.
         """
-        Python 2.4 and old sqlite implementations show strange behavior.
-        Attaching fails with the error:
-        cannot ATTACH database within transaction
-        That's why the ATTACH statement must be executed in it's own context.
-        """
-        if self.old_implementation:
-            self.commit()
-            orig_autocommit = self.dbconn.autocommit
-            self.dbconn.autocommit = True
-            cursor = self.dbconn.cursor()
-            cursor.execute(cmd)
-            cursor.close()
-            self.dbconn.autocommit = orig_autocommit
-            self.dbconn.commit()
-        else:
-            self.dbcursor.execute(cmd)
+        self.dbcursor.execute(cmd)
 
     def commit(self):
         start = time.time()
@@ -481,7 +460,6 @@ class LiveStatusLogStoreSqlite(BaseModule):
         line = data['log']
         if re.match(r"^\[[0-9]*\] [A-Z][a-z]*.:", line):
             # Match log which NOT have to be stored
-            # print "Unexpected in manage_log_brok", line
             return
         try:
             logline = Logline(line=line)
